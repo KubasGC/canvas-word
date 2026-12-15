@@ -16,15 +16,18 @@
 import { build } from "esbuild";
 import { polyfillNode } from "esbuild-plugin-polyfill-node";
 import { fileURLToPath } from "node:url";
+import { dirname } from "node:path";
 import { mkdir } from "node:fs/promises";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 const ENTRY = here("../src/clearscript/entry.ts");
 const SHARED = here("../../shared/src/index.ts");
-const OUTFILE = here("../../dotnet/src/WordCanvas.ClearScript/assets/wordcanvas.clearscript.js");
+// WC_CLEARSCRIPT_OUT redirects the bundle (the bare-V8 regression test builds into a
+// temp dir instead of overwriting the .NET asset).
+const OUTFILE = process.env.WC_CLEARSCRIPT_OUT ?? here("../../dotnet/src/WordCanvas.ClearScript/assets/wordcanvas.clearscript.js");
 
-await mkdir(here("../../dotnet/src/WordCanvas.ClearScript/assets"), { recursive: true });
+await mkdir(dirname(OUTFILE), { recursive: true });
 
 // Globals bare V8 doesn't provide. Runs before any bundled module code, so the
 // whole runtime (process, timers, encoders) is in place before pdfkit/fontkit/
@@ -256,6 +259,9 @@ await build({
     "@cw/shared": SHARED,
     process: here("../src/clearscript/process-shim.js"),
     "node:process": here("../src/clearscript/process-shim.js"),
+    // png-js decodes alpha PNGs through browserify-zlib's async inflate, which
+    // breaks under bare V8 — route it to a sync shim (see png-zlib-shim.js).
+    "browserify-zlib": here("../src/clearscript/png-zlib-shim.js"),
   },
   define: {
     "process.env.NODE_ENV": '"production"',
