@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1-fork.1] — 2026-12-15
+
 ### Changed
 - **Inspector information architecture: collapsible sections, live summaries, and a scope breadcrumb
   (Move 2).** With all four section families present the panel could get long, so it is now structured:
