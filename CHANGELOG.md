@@ -151,6 +151,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are appended live. Surface-managed (Escape/×-closable), dark-mode themed.
 
 ### Fixed
+- **.NET (ClearScript): PNG images with transparency no longer truncate the PDF.** pdfkit decodes an
+  alpha PNG through png-js, whose browser build inflates the pixels with browserify-zlib's async API. In
+  bare V8 that path throws inside a stream callback, the image never finishes, and `ExportPdf` returned a
+  PDF cut off before `%%EOF`. The ClearScript bundle now routes png-js to a small shim backed by the zlib
+  polyfill's synchronous inflate; a new test builds the bundle and exports an RGBA PNG in an empty `vm`
+  context pumped like the .NET host.
 - **Keyboard shortcuts were entirely broken under non-Latin keyboard layouts (P0).** Every shortcut matched
   on `KeyboardEvent.key`, which carries the *layout-produced character*, not the physical key — so on a
   Ukrainian/Russian/Greek/Hebrew/… layout the physical Z key emits `'я'` and matched nothing, leaving
