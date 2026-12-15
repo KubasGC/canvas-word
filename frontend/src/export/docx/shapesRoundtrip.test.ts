@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { Document, Paragraph, SectionProps, ShapeBlock, ShapeGroupChild, ShapePath } from "@cw/shared";
 import { DEFAULT_CHAR_STYLE, DEFAULT_PARA_STYLE, applyOp } from "@cw/shared";
 import { runImport } from "../../import/docx/pipeline";
-import { simpleDocx } from "../../import/docx/fixture";
+import { simpleDocx, styledDocx } from "../../import/docx/fixture";
 import { writeDocx } from "./writeDocx";
 import { strFromU8, unzipSync } from "fflate";
 
@@ -123,6 +123,46 @@ describe("drawing shapes — DrawingML wps:wsp round-trip", () => {
     expect(out.heightPx).toBe(90);
     expect(out.fill).toEqual({ color: "#bcd6ef" });
     expect(out.stroke).toEqual({ color: "#41719c", widthPt: 1.5 });
+  });
+
+  it("imports theme colors (a:schemeClr + lumMod/lumOff) for the fill and the outline", () => {
+    // Word's shape gallery writes theme references, not sRGB: "Accent 2, lighter 80%"
+    // (lumMod 20000 + lumOff 80000), "Accent 1, darker 25%" (lumMod 75000) and
+    // "Background 1, darker 5%" (bg1 + lumMod 95000). Expected hexes are Word's own.
+    const wsp = (fill: string, ln: string) => `<w:p><w:r><w:drawing>
+      <wp:inline distT="0" distB="0" distL="0" distR="0">
+        <wp:extent cx="2095500" cy="857250"/>
+        <wp:docPr id="1" name="Shape"/>
+        <a:graphic>
+          <a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">
+            <wps:wsp>
+              <wps:cNvSpPr/>
+              <wps:spPr>
+                <a:xfrm><a:off x="0" y="0"/><a:ext cx="2095500" cy="857250"/></a:xfrm>
+                <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+                ${fill}
+                <a:ln w="12700">${ln}</a:ln>
+              </wps:spPr>
+              <wps:bodyPr/>
+            </wps:wsp>
+          </a:graphicData>
+        </a:graphic>
+      </wp:inline>
+    </w:drawing></w:r></w:p>`;
+    const lighter = firstShape(runImport(styledDocx(wsp(
+      `<a:solidFill><a:schemeClr val="accent2"><a:lumMod val="20000"/><a:lumOff val="80000"/></a:schemeClr></a:solidFill>`,
+      `<a:solidFill><a:schemeClr val="accent1"><a:lumMod val="75000"/></a:schemeClr></a:solidFill>`,
+    ))).doc);
+    expect(lighter.fill).toEqual({ color: "#fbe5d6" });
+    expect(lighter.stroke).toEqual({ color: "#2f5597", widthPt: 1 });
+
+    // bg1 maps to lt1 (sysClr window → lastClr FFFFFF); an a:srgbClr takes the same transforms.
+    const background = firstShape(runImport(styledDocx(wsp(
+      `<a:solidFill><a:srgbClr val="4472C4"><a:lumMod val="75000"/></a:srgbClr></a:solidFill>`,
+      `<a:solidFill><a:schemeClr val="bg1"><a:lumMod val="95000"/></a:schemeClr></a:solidFill>`,
+    ))).doc);
+    expect(background.fill).toEqual({ color: "#2f5597" });
+    expect(background.stroke).toEqual({ color: "#f2f2f2", widthPt: 1 });
   });
 
   it("imports a hand-written adjust + rotation + dash (the importer as oracle)", () => {

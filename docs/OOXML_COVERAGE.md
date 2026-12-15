@@ -353,8 +353,8 @@ w:drawing → wp:inline / wp:anchor → a:graphicData @uri=…/wordprocessingSha
 ├─ wps:spPr / a:prstGeom @prst .......... ✅ rect/roundRect/ellipse/triangle/diamond/right|leftArrow/line/pentagon/hexagon/star5/parallelogram/trapezoid/up|downArrow; other presets → rect + warning
 ├─ a:custGeom / a:pathLst / a:path ...... ✅ freeform geometry → geometry.custom (moveTo/lnTo/cubicBezTo/close; normalized 0–1 path); arc/quadBez/extra sub-paths → custom-path-simplified warning (Part 7, #220)
 ├─ wp:extent (@cx/@cy) → widthPx/heightPx ✅
-├─ a:solidFill / a:noFill (shape fill) .. ✅ hex color / explicit none (absent = default)
-├─ a:ln (@w + a:solidFill / a:noFill) ... ✅ solid outline (point width) / explicit none
+├─ a:solidFill / a:noFill (shape fill) .. ✅ a:srgbClr / a:schemeClr (theme, bg/tx aliases) / a:sysClr + a:lumMod/a:lumOff/a:tint/a:shade → hex; explicit none (absent = default)
+├─ a:ln (@w + a:solidFill / a:noFill) ... ✅ solid outline (point width, same color resolution as the fill) / explicit none
 │   └─ a:prstDash (@val) ................ ✅ solid/dash/dot/dashDot/lgDash
 ├─ wp14:anchorId / wp14:editId .......... ✅ ShapeBlock.drawingId (preserved verbatim; export de-dups)
 ├─ a:avLst / a:gd (adjust handles) ...... ✅ raw guide values (name → `val N`) round-trip via geometry.adjust
