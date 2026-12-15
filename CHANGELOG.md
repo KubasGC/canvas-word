@@ -151,6 +151,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are appended live. Surface-managed (Escape/×-closable), dark-mode themed.
 
 ### Fixed
+- **Imported shapes keep their theme colors.** A shape's fill and outline were read only from `a:srgbClr`,
+  but Word's shape gallery writes theme references (`a:schemeClr` such as `accent1` or `bg1`, with
+  `a:lumMod`/`a:lumOff` for "lighter 80%" / "darker 25%"). Those colors were dropped, so a near-white
+  `bg1 · darker 5%` outline painted in the default stroke color. The importer now resolves `a:schemeClr`
+  (including the `bg1`/`tx1`/`bg2`/`tx2` aliases), `a:sysClr` and `a:srgbClr` against the document theme and
+  applies `a:lumMod`, `a:lumOff`, `a:tint` and `a:shade`.
 - **Keyboard shortcuts were entirely broken under non-Latin keyboard layouts (P0).** Every shortcut matched
   on `KeyboardEvent.key`, which carries the *layout-produced character*, not the physical key — so on a
   Ukrainian/Russian/Greek/Hebrew/… layout the physical Z key emits `'я'` and matched nothing, leaving

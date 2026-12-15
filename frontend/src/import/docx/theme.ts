@@ -127,3 +127,76 @@ function typeface(face: XmlNode | undefined): string | undefined {
   const t = face && attr(face, "typeface");
   return t || undefined;
 }
+
+/** DrawingML a:schemeClr names → clrScheme slots. bg/tx are the clrMap aliases
+ *  (Word's default map: bg1→lt1, tx1→dk1, bg2→lt2, tx2→dk2); phClr (a style
+ *  placeholder) has no concrete value outside a theme style matrix. */
+const SCHEME_CLR_ALIASES: Record<string, string> = { bg1: "lt1", tx1: "dk1", bg2: "lt2", tx2: "dk2" };
+
+/** The concrete hex (no '#', lower-case) of a DrawingML color container — the
+ *  element holding one of a:srgbClr / a:schemeClr / a:sysClr (e.g. a:solidFill),
+ *  with its color transforms applied (a:lumMod, a:lumOff, a:tint, a:shade). Word's
+ *  shape gallery writes theme references ("Accent 1, darker 25%" = accent1 +
+ *  lumMod 75000), so a shape's fill/outline is usually NOT an a:srgbClr. Returns
+ *  undefined when the color can't be resolved (unknown slot, phClr, a:prstClr). */
+export function drawingColorHex(container: XmlNode | undefined, theme: Theme): string | undefined {
+  if (!container) return undefined;
+  let base: string | undefined;
+  let clr: XmlNode | undefined;
+  if ((clr = el(container, "a:srgbClr"))) base = attr(clr, "val");
+  else if ((clr = el(container, "a:schemeClr"))) {
+    const name = attr(clr, "val");
+    if (name) base = theme.colors.get(SCHEME_CLR_ALIASES[name] ?? name);
+  } else if ((clr = el(container, "a:sysClr"))) base = attr(clr, "lastClr");
+  const rgb = base !== undefined ? parseHex(base) : undefined;
+  if (!clr || !rgb) return undefined;
+  let [r, g, b] = rgb;
+  for (const mod of children(clr)) {
+    const v = Number(attr(mod, "val"));
+    if (!Number.isFinite(v)) continue;
+    const f = v / 100000;
+    switch (mod.tagName) {
+      case "a:lumMod":
+      case "a:lumOff": {
+        // Luminance transforms work in HSL: L' = L·lumMod + lumOff.
+        const [h, s, l] = rgbToHsl(r, g, b);
+        const nl = mod.tagName === "a:lumMod" ? l * f : l + f;
+        [r, g, b] = hslToRgb(h, s, Math.min(1, Math.max(0, nl)));
+        break;
+      }
+      case "a:shade": // toward black
+        [r, g, b] = [r * f, g * f, b * f];
+        break;
+      case "a:tint": // toward white
+        [r, g, b] = [r * f + 255 * (1 - f), g * f + 255 * (1 - f), b * f + 255 * (1 - f)];
+        break;
+    }
+  }
+  return (toHexByte(Math.round(r)) + toHexByte(Math.round(g)) + toHexByte(Math.round(b))).toLowerCase();
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const [rn, gn, bn] = [r / 255, g / 255, b / 255];
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === rn ? (gn - bn) / d + (gn < bn ? 6 : 0) : max === gn ? (bn - rn) / d + 2 : (rn - gn) / d + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s === 0) return [l * 255, l * 255, l * 255];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue = (t: number): number => {
+    const tt = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  return [hue(h + 1 / 3) * 255, hue(h) * 255, hue(h - 1 / 3) * 255];
+}

@@ -11,7 +11,7 @@ import { createMediaStore, type MediaStore } from "./media";
 import { parseNumberingXml, EMPTY_NUMBERING } from "./numbering";
 import { findByType, parseRelationships, relsPartFor, type Relationships } from "./relationships";
 import { createStyleResolver, parseStylesXml, resolveTableStyle, EMPTY_STYLES } from "./styles";
-import { parseThemeXml, EMPTY_THEME } from "./theme";
+import { parseThemeXml, EMPTY_THEME, type Theme } from "./theme";
 import { attr, el, els, numAttr, parseXml, rootEl } from "./xml";
 import { round2, twipsToPx } from "./units";
 import { openArchive, type Archive } from "./zip";
@@ -67,7 +67,7 @@ export function runImport(
   progress("styles", 1);
 
   progress("parse", 0);
-  const ir = parseDocumentXml(documentXml, mainPart, warnings);
+  const ir = parseDocumentXml(documentXml, mainPart, warnings, theme);
   progress("parse", 1);
 
   progress("map", 0);
@@ -107,14 +107,14 @@ export function runImport(
   const settingsXml = partByRelType(archive, rels, "settings") ?? archive.text("word/settings.xml");
   const settings = settingsXml !== undefined ? parseSettings(settingsXml) : { evenAndOdd: false };
   const evenAndOdd = settings.evenAndOdd;
-  mapBands(section, "header", ir.section?.headerRefs, ir.section?.titlePg ?? false, evenAndOdd, archive, rels, mapper, mediaFor, warnings, ir.sdts);
-  mapBands(section, "footer", ir.section?.footerRefs, ir.section?.titlePg ?? false, evenAndOdd, archive, rels, mapper, mediaFor, warnings, ir.sdts);
+  mapBands(section, "header", ir.section?.headerRefs, ir.section?.titlePg ?? false, evenAndOdd, archive, rels, mapper, mediaFor, warnings, ir.sdts, theme);
+  mapBands(section, "footer", ir.section?.footerRefs, ir.section?.titlePg ?? false, evenAndOdd, archive, rels, mapper, mediaFor, warnings, ir.sdts, theme);
 
   // Footnotes: map the bodies of the notes actually referenced (in document
   // order, so numbering matches). Each note's own rels resolve its media/links.
   const footnotePart = partNameByRelType(rels, "footnotes") ?? "word/footnotes.xml";
   const footnoteXml = archive.text(footnotePart);
-  const footnoteIR = footnoteXml !== undefined ? parseFootnotesXml(footnoteXml, footnotePart, warnings, ir.sdts) : new Map();
+  const footnoteIR = footnoteXml !== undefined ? parseFootnotesXml(footnoteXml, footnotePart, warnings, ir.sdts, theme) : new Map();
   const footnotes: Record<string, Paragraph[]> = {};
   if (footnoteIR.size > 0) {
     const footRels = relsOf(archive, footnotePart);
@@ -139,7 +139,7 @@ export function runImport(
   // bodies of the notes actually referenced (document order, so numbering matches).
   const endnotePart = partNameByRelType(rels, "endnotes") ?? "word/endnotes.xml";
   const endnoteXml = archive.text(endnotePart);
-  const endnoteIR = endnoteXml !== undefined ? parseEndnotesXml(endnoteXml, endnotePart, warnings, ir.sdts) : new Map();
+  const endnoteIR = endnoteXml !== undefined ? parseEndnotesXml(endnoteXml, endnotePart, warnings, ir.sdts, theme) : new Map();
   // Walk the refs unconditionally so a document with w:endnoteReference markers
   // but no real note bodies (missing part, only pseudo-notes) still surfaces an
   // endnote-missing warning rather than silently dropping doc.endnotes. The note
@@ -220,6 +220,7 @@ function mapStory(
   mediaFor: (rels: Relationships) => MediaStore,
   warnings: WarningSink,
   sdts: Record<string, IRSdtProps>,
+  theme: Theme,
 ): Block[] | undefined {
   if (!relId) return undefined;
   const rel = documentRels.get(relId);
@@ -229,7 +230,7 @@ function mapStory(
     return undefined;
   }
   const partRels = relsOf(archive, rel.target);
-  const ir = parseHeaderFooterXml(xml, rel.target, warnings, sdts);
+  const ir = parseHeaderFooterXml(xml, rel.target, warnings, sdts, theme);
   const blocks = mapper.mapBlocks(ir, mediaFor(partRels), linkResolverFor(partRels));
   return blocks.length > 0 ? blocks : undefined;
 }
@@ -249,11 +250,12 @@ function mapBands(
   mediaFor: (rels: Relationships) => MediaStore,
   warnings: WarningSink,
   sdts: Record<string, IRSdtProps>,
+  theme: Theme,
 ): void {
   if (!refs) return;
   const slot = (variant: "" | "First" | "Even"): BandContainer => `${kind}${variant}` as BandContainer;
   const set = (container: BandContainer, relId: string | undefined): void => {
-    const story = mapStory(archive, rels, relId, mapper, mediaFor, warnings, sdts);
+    const story = mapStory(archive, rels, relId, mapper, mediaFor, warnings, sdts, theme);
     if (story) section[container] = story;
   };
   set(slot(""), refs.default);

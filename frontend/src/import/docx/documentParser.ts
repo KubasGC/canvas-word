@@ -28,12 +28,15 @@ import type {
 import { decodeBorders, decodeShdFill } from "./borders";
 import { decodeLineNumbering, decodeParaProps, decodeRunProps } from "./props";
 import { attr, children, el, els, findDeep, numAttr, onOff, parseXml, rootEl, textOf, val, type XmlNode } from "./xml";
+import { drawingColorHex, EMPTY_THEME, type Theme } from "./theme";
 import { halfPointsToPx } from "./units";
 import { ommlToMathml } from "../../mathml/fromOmml";
 import { EQUATION_DISPLAY_PX } from "../../layout/math/equationLayout";
 
 interface ParseCtx {
   warnings: WarningSink;
+  /** The document theme — resolves DrawingML a:schemeClr shape colors. */
+  theme: Theme;
   /** Header/footer mode: PAGE / NUMPAGES fields become live {page}/{pages}
    *  tokens (the layout substitutes them per page). In the body, fields keep
    *  their cached result text — a TOC's "page 5" should stay "5". */
@@ -108,14 +111,14 @@ function inlineOffset(out: IRInline[]): number {
   return n;
 }
 
-export function parseDocumentXml(xmlText: string, partName: string, warnings: WarningSink): IRDocument {
+export function parseDocumentXml(xmlText: string, partName: string, warnings: WarningSink, theme: Theme = EMPTY_THEME): IRDocument {
   const doc = rootEl(parseXml(xmlText, partName), "w:document");
   const body = doc && el(doc, "w:body");
   if (!body) {
     throw new ImportError("MALFORMED_XML", `${partName} has no w:document/w:body root.`);
   }
   const sdts: Record<string, IRSdtProps> = {};
-  const ctx: ParseCtx = { warnings, fieldTokens: false, sdts, nextSdt: { n: 0 }, blockSdtStack: [], inlineSdtStack: [], pendingBookmarks: [], currentBookmarks: null, pendingMarkers: [], currentMarkers: null, trackFields: true, fieldTrack: newFieldTrack() };
+  const ctx: ParseCtx = { warnings, theme, fieldTokens: false, sdts, nextSdt: { n: 0 }, blockSdtStack: [], inlineSdtStack: [], pendingBookmarks: [], currentBookmarks: null, pendingMarkers: [], currentMarkers: null, trackFields: true, fieldTrack: newFieldTrack() };
 
   const blocks: IRBlock[] = [];
   walkBlocks(children(body), blocks, ctx);
@@ -142,13 +145,14 @@ export function parseHeaderFooterXml(
   partName: string,
   warnings: WarningSink,
   sdts: Record<string, IRSdtProps> = {},
+  theme: Theme = EMPTY_THEME,
 ): IRBlock[] {
   const nodes = parseXml(xmlText, partName);
   const root = rootEl(nodes, "w:hdr") ?? rootEl(nodes, "w:ftr");
   if (!root) {
     throw new ImportError("MALFORMED_XML", `${partName} has no w:hdr/w:ftr root.`);
   }
-  const ctx: ParseCtx = { warnings, fieldTokens: true, sdts, nextSdt: { n: Object.keys(sdts).length }, blockSdtStack: [], inlineSdtStack: [], pendingBookmarks: [], currentBookmarks: null, pendingMarkers: [], currentMarkers: null, trackFields: false, fieldTrack: newFieldTrack() };
+  const ctx: ParseCtx = { warnings, theme, fieldTokens: true, sdts, nextSdt: { n: Object.keys(sdts).length }, blockSdtStack: [], inlineSdtStack: [], pendingBookmarks: [], currentBookmarks: null, pendingMarkers: [], currentMarkers: null, trackFields: false, fieldTrack: newFieldTrack() };
   const blocks: IRBlock[] = [];
   walkBlocks(children(root), blocks, ctx);
   return blocks;
@@ -922,11 +926,9 @@ function parseWspCore(wsp: XmlNode, ctx: ParseCtx): WspCore | undefined {
   // a:xfrm@rot — clockwise rotation in 60000ths of a degree → degrees.
   const rot = numAttr(spPr && el(spPr, "a:xfrm"), "rot");
   if (rot !== undefined && rot !== 0) core.rotationDeg = rot / 60000;
-  const srgbVal = (parent: XmlNode | undefined): string | undefined => {
-    const solid = parent && el(parent, "a:solidFill");
-    const clr = solid && el(solid, "a:srgbClr");
-    return clr ? attr(clr, "val") : undefined;
-  };
+  // a:solidFill → a:srgbClr / a:schemeClr / a:sysClr with its transforms (lumMod…).
+  const srgbVal = (parent: XmlNode | undefined): string | undefined =>
+    drawingColorHex(parent && el(parent, "a:solidFill"), ctx.theme);
   if (spPr) {
     // Fill: spPr's DIRECT solidFill/noFill (never descend into a:ln's fill).
     const fillVal = srgbVal(spPr);
@@ -1700,12 +1702,14 @@ export function parseFootnotesXml(
   partName: string,
   warnings: WarningSink,
   sdts: Record<string, IRSdtProps> = {},
+  theme: Theme = EMPTY_THEME,
 ): Map<string, IRBlock[]> {
   const out = new Map<string, IRBlock[]>();
   const root = rootEl(parseXml(xmlText, partName), "w:footnotes");
   if (!root) return out;
   const ctx: ParseCtx = {
     warnings,
+    theme,
     fieldTokens: false,
     sdts,
     nextSdt: { n: Object.keys(sdts).length },
@@ -1743,12 +1747,14 @@ export function parseEndnotesXml(
   partName: string,
   warnings: WarningSink,
   sdts: Record<string, IRSdtProps> = {},
+  theme: Theme = EMPTY_THEME,
 ): Map<string, IRBlock[]> {
   const out = new Map<string, IRBlock[]>();
   const root = rootEl(parseXml(xmlText, partName), "w:endnotes");
   if (!root) return out;
   const ctx: ParseCtx = {
     warnings,
+    theme,
     fieldTokens: false,
     sdts,
     nextSdt: { n: Object.keys(sdts).length },
