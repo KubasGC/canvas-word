@@ -151,6 +151,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are appended live. Surface-managed (Escape/×-closable), dark-mode themed.
 
 ### Fixed
+- **Rounded rectangles honor their corner radius.** Both painters (canvas and PDF export) drew every
+  `roundRect` with a fixed `min(w, h) · 0.18` radius and ignored the shape's `a:avLst` `adj` guide, so a
+  frame Word draws with 2.6% corners came out as a pill. The radius is now `min(w, h) · adj / 100000`
+  (adj clamped to 0..50000, Word's default 16667 when absent), and the layout carries `geometry.adjust`
+  to the painters.
 - **Keyboard shortcuts were entirely broken under non-Latin keyboard layouts (P0).** Every shortcut matched
   on `KeyboardEvent.key`, which carries the *layout-produced character*, not the physical key — so on a
   Ukrainian/Russian/Greek/Hebrew/… layout the physical Z key emits `'я'` and matched nothing, leaving

@@ -20,6 +20,7 @@ import { DEFAULT_CHAR_STYLE } from "@cw/shared";
 import { charStyleToFont } from "../layout/metrics";
 import { paintMathBoxCanvas, paintMathBoxCanvasRaw } from "./paintMath";
 import { MATH_FONT_FAMILY } from "../fonts/clones";
+import { roundRectRadius } from "../layout/shapeGeometry";
 import { setActiveFontRegistry, type CustomFontRegistry } from "../fonts/customRegistry";
 import {
   cellBorderDash,
@@ -78,7 +79,7 @@ function paintBulletShape(ctx: CanvasRenderingContext2D, shape: BulletShape, col
  *  The polygon presets share one helper; ellipse/roundRect/line are special-cased.
  *  Constant-for-constant mirror of the PDF painter's shapePathPdf so a shape looks
  *  identical on screen and in the export. */
-function traceShapePath(ctx: CanvasRenderingContext2D, preset: PlacedShape["preset"], x: number, y: number, w: number, h: number): void {
+function traceShapePath(ctx: CanvasRenderingContext2D, preset: PlacedShape["preset"], x: number, y: number, w: number, h: number, adjust?: PlacedShape["adjust"]): void {
   ctx.beginPath();
   const poly = (pts: [number, number][]): void => {
     ctx.moveTo(pts[0]![0], pts[0]![1]);
@@ -94,7 +95,7 @@ function traceShapePath(ctx: CanvasRenderingContext2D, preset: PlacedShape["pres
       ctx.lineTo(x + w, y + h);
       return;
     case "roundRect": {
-      const r = Math.min(w, h) * 0.18;
+      const r = roundRectRadius(w, h, adjust);
       ctx.moveTo(x + r, y);
       ctx.arcTo(x + w, y, x + w, y + h, r);
       ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -189,7 +190,7 @@ function paintShapeCanvas(ctx: CanvasRenderingContext2D, shape: PlacedShape, x: 
   const h = shape.height;
   const trace = (): void => {
     if (shape.custom) traceCustomPath(ctx, shape.custom, x, y, w, h);
-    else traceShapePath(ctx, shape.preset, x, y, w, h);
+    else traceShapePath(ctx, shape.preset, x, y, w, h, shape.adjust);
   };
   ctx.save();
   if (shape.rotation) {
