@@ -9,6 +9,7 @@ import { DEFAULT_CHAR_STYLE } from "@cw/shared";
 import type { LineBox, Page, PlacedBlock, PlacedShape, PlacedTableCell } from "../../layout/layoutTree";
 import type { MathBox } from "../../layout/math/mathBox";
 import { MATH_FONT_FAMILY } from "../../fonts/clones";
+import { roundRectRadius } from "../../layout/shapeGeometry";
 import {
   cellBorderDash,
   cellBorderWidth,
@@ -482,7 +483,7 @@ function placeholderBox(ctx: PaintCtx, x: number, y: number, w: number, h: numbe
 /** Trace a preset geometry into the pdfkit path, inside the box (x,y,w,h) — the PDF
  *  mirror of the canvas traceShapePath (same proportions, so screen and export
  *  match). pdfkit consumes the path on fill/stroke, so it is retraced for each. */
-function shapePathPdf(doc: PDFKit.PDFDocument, preset: PlacedShape["preset"], x: number, y: number, w: number, h: number): void {
+function shapePathPdf(doc: PDFKit.PDFDocument, preset: PlacedShape["preset"], x: number, y: number, w: number, h: number, adjust?: PlacedShape["adjust"]): void {
   const poly = (pts: [number, number][]): void => {
     doc.moveTo(pts[0]![0], pts[0]![1]);
     for (let i = 1; i < pts.length; i++) doc.lineTo(pts[i]![0], pts[i]![1]);
@@ -491,7 +492,7 @@ function shapePathPdf(doc: PDFKit.PDFDocument, preset: PlacedShape["preset"], x:
   switch (preset) {
     case "ellipse": doc.ellipse(x + w / 2, y + h / 2, w / 2, h / 2); return;
     case "line": doc.moveTo(x, y).lineTo(x + w, y + h); return;
-    case "roundRect": doc.roundedRect(x, y, w, h, Math.min(w, h) * 0.18); return;
+    case "roundRect": doc.roundedRect(x, y, w, h, roundRectRadius(w, h, adjust)); return;
     case "triangle": poly([[x + w / 2, y], [x + w, y + h], [x, y + h]]); return;
     case "diamond": poly([[x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]]); return;
     case "rightArrow": {
@@ -571,7 +572,7 @@ function paintShapePdf(doc: PDFKit.PDFDocument, shape: PlacedShape, x: number, y
   const h = shape.height;
   const trace = (): void => {
     if (shape.custom) customPathPdf(doc, shape.custom, x, y, w, h);
-    else shapePathPdf(doc, shape.preset, x, y, w, h);
+    else shapePathPdf(doc, shape.preset, x, y, w, h, shape.adjust);
   };
   doc.save();
   if (shape.rotation) doc.rotate(shape.rotation, { origin: [x + w / 2, y + h / 2] });
