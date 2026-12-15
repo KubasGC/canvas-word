@@ -1275,6 +1275,35 @@ describe("engine — behind-text anchored images", () => {
     expect(pb.y).toBe(6);
   });
 
+  // Word's own frame layout: each frame is a wrapNone shape whose anchor paragraph
+  // is an otherwise empty line, positioned paragraph-relative. When that paragraph
+  // moves to the next page, the frame moves with it (it must not stay behind at the
+  // bottom of the previous page).
+  it("places a paragraph-relative anchor on the page where its carrier paragraph lands", () => {
+    const frame: ShapeBlock = {
+      kind: "shape", id: fresh(), revision: 0, geometry: { preset: "roundRect" }, widthPx: 400, heightPx: 120, align: "left",
+      anchor: { behind: false, offsetXPx: 0, offsetYPx: 20, relFromH: "margin", relFromV: "paragraph" },
+    };
+    const carrier = para("", { pageBreakBefore: true });
+    const tree = layout(doc([para("page one"), frame, carrier, para("page two")]));
+    const placedFrame = placedOf(tree, frame.id)!;
+    const placedCarrier = placedOf(tree, carrier.id)!;
+    expect(placedCarrier.page).toBe(1);
+    expect(placedFrame.page).toBe(1);
+    expect(placedFrame.pb.y).toBe(placedCarrier.pb.y + 20);
+  });
+
+  it("keeps a paragraph-relative anchor on the current page when its carrier stays there", () => {
+    const frame: ShapeBlock = {
+      kind: "shape", id: fresh(), revision: 0, geometry: { preset: "roundRect" }, widthPx: 400, heightPx: 120, align: "left",
+      anchor: { behind: false, offsetXPx: 0, offsetYPx: 20, relFromH: "margin", relFromV: "paragraph" },
+    };
+    const carrier = para("");
+    const tree = layout(doc([para("first"), frame, carrier]));
+    expect(placedOf(tree, frame.id)!.page).toBe(0);
+    expect(placedOf(tree, frame.id)!.pb.y).toBe(placedOf(tree, carrier.id)!.pb.y + 20);
+  });
+
   // A front-of-text anchor authored BEFORE the text must still paint over it.
   const frontImage = (z = 0): ImageBlock => ({
     ...image(200, 100),

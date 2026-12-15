@@ -162,6 +162,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame Word draws with 2.6% corners came out as a pill. The radius is now `min(w, h) · adj / 100000`
   (adj clamped to 0..50000, Word's default 16667 when absent), and the layout carries `geometry.adjust`
   to the painters.
+- **Floating frames stay with their anchor paragraph.** Word writes a floating (`wp:anchor` + `wrapNone`)
+  frame into an otherwise empty paragraph right before the content it surrounds and positions it relative
+  to that paragraph. The importer turned the drawing into its own block and dropped the now-empty paragraph,
+  so the content below rose by a line and the frame was measured from the wrong place; when the anchor
+  paragraph moved to the next page, the frame stayed behind at the bottom of the previous one. The
+  importer now keeps a drawing-only paragraph as an empty carrier after its floating drawings, the layout
+  places a paragraph-relative drawing when its carrier's first line lands (same page → unchanged position,
+  next page → measured from the carrier there), and the exporter writes floating drawings back into the
+  paragraph that follows them, so a round-trip neither adds nor drops a line.
 - **Keyboard shortcuts were entirely broken under non-Latin keyboard layouts (P0).** Every shortcut matched
   on `KeyboardEvent.key`, which carries the *layout-produced character*, not the physical key — so on a
   Ukrainian/Russian/Greek/Hebrew/… layout the physical Z key emits `'я'` and matched nothing, leaving

@@ -783,11 +783,47 @@ function emitLeafBlocks(blocks: Block[], ctx: PartCtx): string {
       while (i < blocks.length && blocks[i]!.fieldId === id) group.push(blocks[i++]!);
       i--;
       parts.push(fieldRegionXml(group, ctx));
+    } else if (isFloatingDrawing(b)) {
+      // Floating drawings followed by a paragraph: that paragraph is their anchor —
+      // the one a paragraph-relative position is measured from, in Word and in our
+      // layout alike. Emit the drawing runs INSIDE it, as Word writes them. A
+      // drawing-only paragraph would be an extra empty line in Word (and re-imports
+      // as one); folded into the next paragraph the drawings re-import as the same
+      // blocks, so a round-trip neither adds nor drops a line.
+      const drawings: Block[] = [];
+      while (i < blocks.length && isFloatingDrawing(blocks[i]!)) drawings.push(blocks[i++]!);
+      const carrier = blocks[i];
+      if (carrier && isAnchorCarrier(carrier)) {
+        const runs = drawings.map((d) => drawingRunsOf(blockXml(d, ctx))).join("");
+        parts.push(injectAfterPPr(blockXml(carrier, ctx), runs));
+      } else {
+        for (const d of drawings) parts.push(blockXml(d, ctx));
+        i--;
+      }
     } else {
       parts.push(blockXml(b, ctx));
     }
   }
   return parts.join("");
+}
+
+/** A wp:anchor (wrapNone) image/shape — out of the text flow, positioned from its
+ *  anchor paragraph. */
+function isFloatingDrawing(b: Block): boolean {
+  return (b.kind === "shape" || b.kind === "image") && b.anchor !== undefined;
+}
+
+/** A plain paragraph that can host floating drawings as its anchor (not part of
+ *  a field region or a generated TOC, which have their own run structure). */
+function isAnchorCarrier(b: Block): b is Paragraph {
+  return b.kind === "paragraph" && !b.fieldId && !isTocEntry(b);
+}
+
+/** The w:r content of a single-paragraph drawing XML (`<w:p><w:r>…</w:r></w:p>`). */
+function drawingRunsOf(pXml: string): string {
+  const open = pXml.indexOf("<w:r>");
+  const close = pXml.lastIndexOf("</w:p>");
+  return open >= 0 && close > open ? pXml.slice(open, close) : "";
 }
 
 // ---------------------------------------------------------------------------

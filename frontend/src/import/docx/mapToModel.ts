@@ -693,8 +693,14 @@ export function createMapper(
 
     // Trailing soft break = an empty line after it. A paragraph with no
     // surviving content still occupies vertical space — but an image-only
-    // paragraph shouldn't add a stray empty line.
-    if (trailingBreak || blocks.length === 0) blocks.push(paraOf([]));
+    // paragraph shouldn't add a stray empty line. A paragraph holding ONLY floating
+    // (wp:anchor) drawings is different: the drawings take no flow space, so the
+    // paragraph is still an empty line in Word — and it is the anchor a
+    // paragraph-relative drawing is positioned from (Word frames: an empty anchor
+    // paragraph right before the content they surround). Keep it as the carrier,
+    // AFTER the drawings; the exporter folds the drawings back into it.
+    const onlyFloating = blocks.length > 0 && blocks.every((b) => (b.kind === "shape" || b.kind === "image") && b.anchor !== undefined);
+    if (trailingBreak || blocks.length === 0 || onlyFloating) blocks.push(paraOf([]));
 
     // Spacing belongs to the ORIGINAL paragraph: first split keeps the space
     // before, last keeps the space after, seams between splits hug.

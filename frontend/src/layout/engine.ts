@@ -1534,6 +1534,24 @@ function layoutDocument(
     }
   };
 
+  // Paragraph-relative floating drawings (wp:anchor relativeFrom="paragraph"/"line")
+  // followed by their anchor paragraph wait for it: when keep-with-next, a page
+  // break or a too-tall first line moves that paragraph to the next page, the
+  // drawing must move with it instead of staying behind on the previous page.
+  // Same page → the position recorded where the drawing sat in the flow (unchanged
+  // behavior); new page → the paragraph's actual top there.
+  let pendingAnchors: { block: ImageBlock | ShapeBlock; y: number; page: typeof page }[] = [];
+  const flushPendingAnchors = (): void => {
+    if (pendingAnchors.length === 0) return;
+    const pending = pendingAnchors;
+    pendingAnchors = [];
+    for (const p of pending) {
+      const flowY = p.page === page ? p.y : y;
+      if (p.block.kind === "image") placeAnchoredImage(p.block, flowY);
+      else placeAnchoredShape(p.block, flowY);
+    }
+  };
+
   const placeParagraph = (block: Paragraph, lines: LineBox[]): void => {
     // keep-lines-together: a paragraph that would split moves WHOLE to the
     // next column/page — unless it can't fit on an empty one (then it splits
@@ -1569,6 +1587,7 @@ function layoutDocument(
       if (take > 0 && hasNotes) take = fitChunkWithNotes(lines, i, take);
 
       if (take > 0) {
+        if (i === 0) flushPendingAnchors();
         placeRun(block, lines, i, take);
         i += take;
       }
@@ -1631,7 +1650,7 @@ function layoutDocument(
    *  the flow cursor and registers NO float (text flows OVER it, not around).
    *  Z-order falls out of document order — a background image precedes the body
    *  in the block list, so it paints first (behind). */
-  const placeAnchoredImage = (img: ImageBlock): void => {
+  const placeAnchoredImage = (img: ImageBlock, flowY: number = y): void => {
     const a = img.anchor!;
     let ox: number;
     switch (a.relFromH) {
@@ -1647,7 +1666,7 @@ function layoutDocument(
       case "topMargin": oy = 0; break;
       case "bottomMargin": oy = sec.pageHeightPx - sec.marginPx.bottom; break;
       case "paragraph":
-      case "line": oy = y; break; // current flow position
+      case "line": oy = flowY; break; // the anchor paragraph's position (current flow by default)
       default: oy = sec.marginPx.top; break; // margin
     }
     const placedImage: PlacedImage = { src: img.src, width: img.widthPx, height: img.heightPx, z: a.z ?? 0, ...(img.crop ? { crop: img.crop } : {}), ...(img.rotation ? { rotation: img.rotation } : {}) };
@@ -1722,7 +1741,7 @@ function layoutDocument(
    *  placeAnchoredImage. Positioned at its offset from the relativeFrom origin; it
    *  does NOT advance the flow cursor and registers NO float (text flows OVER it).
    *  Z-order is resolved by the reorderAnchoredLayers pass. */
-  const placeAnchoredShape = (sb: ShapeBlock): void => {
+  const placeAnchoredShape = (sb: ShapeBlock, flowY: number = y): void => {
     const a = sb.anchor!;
     let ox: number;
     switch (a.relFromH) {
@@ -1738,7 +1757,7 @@ function layoutDocument(
       case "topMargin": oy = 0; break;
       case "bottomMargin": oy = sec.pageHeightPx - sec.marginPx.bottom; break;
       case "paragraph":
-      case "line": oy = y; break; // current flow position
+      case "line": oy = flowY; break; // the anchor paragraph's position (current flow by default)
       default: oy = sec.marginPx.top; break; // margin
     }
     const placedShape = placedShapeOf(sb);
@@ -1783,6 +1802,7 @@ function layoutDocument(
    *  one-line buffer (a line is justified once the NEXT line proves it isn't the
    *  segment's last — which stays ragged, like a paragraph's final line). */
   const placeParagraphFloating = (p: Paragraph): void => {
+    flushPendingAnchors();
     const segments = getPrepared(p);
     const levels = paragraphLevels(p);
     const palign = effectiveAlign(p.style.align, p.style.direction);
@@ -2035,6 +2055,11 @@ function layoutDocument(
     cur.block.style.contextualSpacing === true &&
     cur.block.style.namedStyle === adj.block.style.namedStyle;
 
+  /** A paragraph-relative floating drawing whose next flow block is a paragraph
+   *  (its anchor) — placed when that paragraph's first line lands. */
+  const deferToCarrier = (b: ImageBlock | ShapeBlock, bi: number): boolean =>
+    (b.anchor?.relFromV === "paragraph" || b.anchor?.relFromV === "line") && measured[bi + 1]?.kind === "para";
+
   for (let bi = 0; bi < measured.length; bi++) {
     // Crossing into a new section: swap geometry, force its first page. Compare
     // the entry's DOC index (not the measured index bi — hidden-skip paragraphs
@@ -2061,7 +2086,11 @@ function layoutDocument(
 
     if (m.kind === "image") {
       // Out-of-flow anchor: place absolutely, advance nothing, no gap.
-      if (m.block.anchor) { placeImage(m.block); continue; }
+      if (m.block.anchor) {
+        if (deferToCarrier(m.block, bi)) pendingAnchors.push({ block: m.block, y, page });
+        else placeImage(m.block);
+        continue;
+      }
       if (!prevAtomic) y += ATOMIC_GAP;
       // A block image is atomic — it can't flow beside a float — so drop below
       // any float still active at y (like tables/equations/custom). Otherwise a
@@ -2075,7 +2104,11 @@ function layoutDocument(
     }
     if (m.kind === "shape") {
       // Out-of-flow anchor: place absolutely, advance nothing, no gap.
-      if (m.block.anchor) { placeShape(m.block); continue; }
+      if (m.block.anchor) {
+        if (deferToCarrier(m.block, bi)) pendingAnchors.push({ block: m.block, y, page });
+        else placeShape(m.block);
+        continue;
+      }
       if (!prevAtomic) y += ATOMIC_GAP;
       // A block shape is atomic — drop below any float still active at y (like the
       // block-image path) so it never paints on top of a preceding square float.
@@ -2208,6 +2241,8 @@ function layoutDocument(
     y += paraBorderReserveBottom(block.style);
     if (!suppressAfter) y += block.style.spaceAfterPx;
   }
+  // Safety net: a carrier that placed no line (should not happen) still gets its drawings.
+  flushPendingAnchors();
 
   // Margin line numbers (w:lnNumType): walk pages in order and number each body
   // text line of every line-numbered section. Runs BEFORE footnote paragraphs are

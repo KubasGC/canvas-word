@@ -361,7 +361,7 @@ w:drawing → wp:inline / wp:anchor → a:graphicData @uri=…/wordprocessingSha
 ├─ a:xfrm @rot (rotation) ............... ✅ ShapeBlock.rotation (degrees ↔ 60000ths)
 ├─ wps:txbx / w:txbxContent (text body) . ✅ ShapeBlock.text — paragraph flow, editable caret-in-box + round-trip (Part 6 / #219)
 ├─ wp:anchor + wp:wrapSquare (float) .... ✅ ShapeBlock.wrap="square" — text flows beside; center floats mid-column with text on both sides (Part 4, #217; center #232)
-├─ wp:anchor + wp:wrapNone (behind/front) ✅ ShapeBlock.anchor {behind, offsetX/Y, relFromH/V, z} (Part 4)
+├─ wp:anchor + wp:wrapNone (behind/front) ✅ ShapeBlock.anchor {behind, offsetX/Y, relFromH/V, z} (Part 4); a drawing-only anchor paragraph is kept as an empty carrier paragraph after the drawing (import) and the drawing is written back into the following paragraph (export); relativeFrom="paragraph"/"line" positions follow that paragraph onto its page
 └─ @relativeHeight / @behindDoc (z-order) ✅ shared z-space with images; bring-to-front / send-to-back
 
 Grouped shapes (issue #221, Part 8):

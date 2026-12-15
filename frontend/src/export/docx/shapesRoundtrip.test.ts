@@ -380,6 +380,47 @@ describe("drawing shapes — DrawingML wps:wsp round-trip", () => {
     expect(out.anchor).toMatchObject({ behind: true, offsetXPx: 40, offsetYPx: 120, relFromH: "margin", relFromV: "paragraph" });
   });
 
+  // Word writes each floating frame into an otherwise empty paragraph (its anchor)
+  // right before the content it surrounds. That paragraph still takes a line in
+  // Word, and the frame is positioned relative to it.
+  const anchoredFrameParagraph = `<w:p><w:r><w:drawing>
+      <wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="5" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">
+        <wp:simplePos x="0" y="0"/>
+        <wp:positionH relativeFrom="margin"><wp:posOffset>0</wp:posOffset></wp:positionH>
+        <wp:positionV relativeFrom="paragraph"><wp:posOffset>228600</wp:posOffset></wp:positionV>
+        <wp:extent cx="5715000" cy="1143000"/>
+        <wp:wrapNone/>
+        <wp:docPr id="7" name="Frame"/>
+        <a:graphic>
+          <a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">
+            <wps:wsp>
+              <wps:cNvSpPr/>
+              <wps:spPr>
+                <a:xfrm><a:off x="0" y="0"/><a:ext cx="5715000" cy="1143000"/></a:xfrm>
+                <a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 2647"/></a:avLst></a:prstGeom>
+                <a:noFill/>
+              </wps:spPr>
+              <wps:bodyPr/>
+            </wps:wsp>
+          </a:graphicData>
+        </a:graphic>
+      </wp:anchor>
+    </w:drawing></w:r></w:p>`;
+
+  it("keeps the empty anchor paragraph of a drawing-only floating frame", () => {
+    const out = runImport(simpleDocx(`<w:p><w:r><w:t>before</w:t></w:r></w:p>${anchoredFrameParagraph}<w:p><w:r><w:t>after</w:t></w:r></w:p>`)).doc;
+    expect(out.blocks.map((b) => b.kind)).toEqual(["paragraph", "shape", "paragraph", "paragraph"]);
+    const carrier = out.blocks[2] as Paragraph;
+    expect(carrier.runs.map((r) => r.text).join("")).toBe("");
+  });
+
+  it("re-emits the frame inside its anchor paragraph, so re-import adds no extra line", () => {
+    const first = runImport(simpleDocx(`${anchoredFrameParagraph}<w:p><w:r><w:t>after</w:t></w:r></w:p>`)).doc;
+    const second = roundTrip(first);
+    expect(second.blocks.map((b) => b.kind)).toEqual(first.blocks.map((b) => b.kind));
+    expect(exportedDocXml(first).match(/<w:p[ >]/g)).toHaveLength(2);
+  });
+
   it("round-trips an in-front-of-text anchor with a positive z-order", () => {
     const s = shape({
       anchor: { behind: false, offsetXPx: 10, offsetYPx: 5, relFromH: "margin", relFromV: "paragraph", z: 4 },
